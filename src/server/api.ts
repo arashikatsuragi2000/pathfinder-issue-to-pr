@@ -1,4 +1,4 @@
-import type { RepoConfig } from "../core/config.js";
+import type { DefaultedKey, RepoConfig } from "../core/config.js";
 import type { IssueSummary, Stage } from "../core/types.js";
 
 // 画面とサーバーの間でやり取りする型
@@ -11,8 +11,12 @@ export interface JobSummary {
   active: boolean;
   prUrl?: string;
 }
-export type RepoInfo = Pick<RepoConfig,
+type RepoFields = Pick<RepoConfig,
   "repo" | "path" | "baseBranch" | "setup" | "verify" | "approval" | "protectedPaths" | "maxFixAttempts">;
+export type RepoInfo = RepoFields & {
+  /** 設定ファイルに書かれている項目。既定値と同じ値でも、書かれていれば含む */
+  explicit: DefaultedKey[];
+};
 export interface ConfigInfo {
   /** 設定ファイルの版。変更するときに送り返し、別の方法で変更されていないかを確かめる */
   version: string;
@@ -21,7 +25,7 @@ export interface ConfigInfo {
   defaults: Pick<RepoConfig, "baseBranch" | "approval" | "protectedPaths" | "maxFixAttempts">;
 }
 /** 画面から送る1件分。省略した項目は既定値になる */
-export type RepoBody = Pick<RepoInfo, "repo" | "path" | "verify"> & Partial<Omit<RepoInfo, "repo" | "path" | "verify">>;
+export type RepoBody = Pick<RepoFields, "repo" | "path" | "verify"> & Partial<Omit<RepoFields, "repo" | "path" | "verify">>;
 export interface IssueList { issues: IssueSummary[]; /** 上限で打ち切ったか */ truncated: boolean }
 export type Reply =
   | { type: "approve" }

@@ -176,6 +176,38 @@ test("画面から登録・編集・登録解除でき、コメントと他の�
   assert.deepEqual((await config()).repos.map((r: any) => r.repo), ["me/a"]);
 });
 
+test("編集しても、設定ファイルに明示した項目は既定値と同じでも残り、書いていない項目は書き足さない", async (t) => {
+  const s = await serve(t, []);
+  const a = gitRepo(s.root, "a", "me/a");
+  const config = async () => (await (await fetch(`${s.base}/api/config`)).json()) as any;
+  const text = () => readFileSync(s.file, "utf8");
+  mkdirSync(join(s.file, ".."), { recursive: true });
+  writeFileSync(s.file, `repos:\n  - repo: me/a\n    path: ${a}\n    verify: npm test\n    baseBranch: main\n    protectedPaths: [".github/"]\n    maxFixAttempts: 4\n`);
+
+  const info = await config();
+  assert.deepEqual(info.repos[0].explicit, ["baseBranch", "protectedPaths", "maxFixAttempts"]);
+
+  // 別の項目(verify)だけを編集する。フォームは明示された値をそのまま送り、空欄の項目は送らない
+  const edited = await s.post("/api/repos/update", {
+    version: info.version, name: "me/a",
+    repo: { repo: "me/a", path: a, verify: "npm run check", baseBranch: "main", protectedPaths: [".github/"], maxFixAttempts: 4 },
+  });
+  assert.equal(edited.status, 200);
+  assert.match(text(), /baseBranch: main/);
+  assert.match(text(), /protectedPaths:\s*\n?\s*- \.github\//);
+  assert.doesNotMatch(text(), /approval/, "書いていない項目は書き足さない");
+  assert.deepEqual(edited.body.repos[0].explicit, ["baseBranch", "protectedPaths", "maxFixAttempts"]);
+
+  // 欄を空にした項目は削除され、既定値に戻る
+  const cleared = await s.post("/api/repos/update", {
+    version: edited.body.version, name: "me/a",
+    repo: { repo: "me/a", path: a, verify: "npm run check", baseBranch: "main", protectedPaths: [".github/"] },
+  });
+  assert.equal(cleared.status, 200);
+  assert.doesNotMatch(text(), /maxFixAttempts/);
+  assert.deepEqual([cleared.body.repos[0].maxFixAttempts, cleared.body.repos[0].explicit], [2, ["baseBranch", "protectedPaths"]]);
+});
+
 test("設定を変えるAPIにも、Host・Origin・JSONの検査を適用する", async (t) => {
   const s = await serve(t, []);
   const a = gitRepo(s.root, "a", "me/a");

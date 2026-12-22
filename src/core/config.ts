@@ -84,6 +84,16 @@ export type RepoChange =
   | { type: "update"; name: string; repo: RepoInput }
   | { type: "remove"; name: string };
 
+/** 省略すると既定値になる項目 */
+export const DEFAULTED_KEYS = ["baseBranch", "approval", "protectedPaths", "maxFixAttempts"] as const;
+export type DefaultedKey = (typeof DEFAULTED_KEYS)[number];
+
+/** repos の各件について、設定ファイルに明示されている既定値つきの項目(repos と同じ順) */
+export function explicitKeys(text: string): DefaultedKey[][] {
+  const repos = parseDocument(text).get("repos");
+  return isSeq(repos) ? repos.items.map((n) => (isMap(n) ? DEFAULTED_KEYS.filter((k) => n.has(k)) : [])) : [];
+}
+
 const REPO_KEYS = ["repo", "path", "baseBranch", "setup", "verify", "approval", "protectedPaths", "maxFixAttempts"] as const;
 
 /**
