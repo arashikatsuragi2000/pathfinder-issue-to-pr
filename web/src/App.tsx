@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ConfigInfo, JobSummary } from "../../src/server/api.js";
 import { api, errorText } from "./api.js";
 import { HistoryList } from "./HistoryList.js";
@@ -7,7 +7,15 @@ import { IssueStart } from "./IssueStart.js";
 import { JobView } from "./JobView.js";
 import { RepoForm } from "./RepoForm.js";
 import { RepoList } from "./RepoList.js";
+import { displayWidths, maxWidth, MIN_WIDTHS, parseStored, resetWidth, setWidth, type Pane, type Widths } from "./paneWidth.js";
+import { PaneResizer } from "./PaneResizer.js";
 import { inRepo } from "./repoFilter.js";
+
+const WIDTHS_KEY = "pathfinder.paneWidths";
+const loadWidths = () => { try { return parseStored(localStorage.getItem(WIDTHS_KEY)); } catch { return parseStored(null); } };
+const saveWidths = (w: Widths) => {
+  try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(w)); } catch { /* 保存できなくても幅は変えられる */ }
+};
 
 const REPO_KEY = "pathfinder.issueRepo";
 const ALL = "";
@@ -44,6 +52,12 @@ export function App() {
   /** 直前に保存したリポジトリ。移動先で「保存しました。」を出すために覚える */
   const [savedRepo, setSavedRepo] = useState<string>();
   const [repoFilter, setRepoFilter] = useState(loadRepo);
+  /** 保存する幅。ウィンドウが狭い間の表示は shown で縮めるだけで、ここは書き換えない */
+  const [widths, setWidths] = useState(loadWidths);
+  const [viewport, setViewport] = useState(innerWidth);
+  const [resizing, setResizing] = useState(false);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const shown = displayWidths(widths, viewport);
 
   const refresh = useCallback(async () => {
     try { setJobs(await api.jobs()); setListError(undefined); } catch (e) { setListError(errorText(e)); }
@@ -62,6 +76,17 @@ export function App() {
     addEventListener("hashchange", onHash);
     return () => removeEventListener("hashchange", onHash);
   }, []);
+  useEffect(() => {
+    const onResize = () => setViewport(innerWidth);
+    addEventListener("resize", onResize);
+    return () => removeEventListener("resize", onResize);
+  }, []);
+  useEffect(() => { saveWidths(widths); }, [widths]);
+  // インラインスタイル(style属性)はCSPで止まるため、CSSOM経由でCSS変数に渡す
+  useLayoutEffect(() => {
+    layoutRef.current?.style.setProperty("--w-left", `${shown.left}px`);
+    layoutRef.current?.style.setProperty("--w-mid", `${shown.mid}px`);
+  }, [shown.left, shown.mid]);
   useEffect(() => { void loadConfig(); }, [loadConfig]);
   useEffect(() => {
     void refresh();
@@ -91,8 +116,14 @@ export function App() {
     }
   };
 
+  const resizer = (pane: Pane, label: string) => (
+    <PaneResizer pane={pane} label={label} value={shown[pane]} min={MIN_WIDTHS[pane]} max={maxWidth(pane, shown, viewport)}
+      onChange={(v) => setWidths((w) => setWidth(w, pane, v, viewport))}
+      onDragging={setResizing} onReset={() => setWidths((w) => resetWidth(w, pane))} />
+  );
+
   return (
-    <div className="layout" data-selected={selected ? "" : undefined}>
+    <div className="layout" ref={layoutRef} data-selected={selected ? "" : undefined} data-resizing={resizing ? "" : undefined}>
       <nav className="features" aria-label="機能">
         <a className="brand" href="#/">Pathfinder</a>
         <div className="repo-switch">
@@ -137,6 +168,8 @@ export function App() {
               onChange={(c) => { setConfig(c); setConfigError(undefined); }} onReload={loadConfig} />
           : <div className="page"><p className="muted">リストからリポジトリを選ぶか、追加してください。</p></div>)}
       </main>
+      {resizer("left", "機能の幅")}
+      {resizer("mid", "リストの幅")}
     </div>
   );
 }
