@@ -1,0 +1,31 @@
+import type { ConfigInfo, JobSummary, Reply } from "../../src/server/api.js";
+
+async function request<T>(path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, body === undefined ? {} : {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("サーバーに接続できません。起動しているか確認してください。");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error ?? `サーバーがエラーを返しました (${res.status})`);
+  return data as T;
+}
+
+export const api = {
+  config: () => request<ConfigInfo>("/config"),
+  jobs: () => request<JobSummary[]>("/jobs"),
+  start: (url: string, dryRun: boolean) => request<{ id: string }>("/jobs", { url, dryRun }),
+  reply: (id: string, reply: Reply) => request<object>(`/jobs/${id}/reply`, reply),
+  stop: (id: string) => request<object>(`/jobs/${id}/stop`, {}),
+};
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** 履歴に残った不正なURLをリンクにしない */
+export const isGitHubUrl = (url: string) => url.startsWith("https://github.com/");
+export const issueName = (url: string) => {
+  const m = /github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/.exec(url);
+  return m ? `${m[1]} #${m[2]}` : url || "不明なIssue";
+};

@@ -1,6 +1,6 @@
 # pathfinder-issue-to-pr
 
-GitHub IssueのURLを渡すと、ローカルの`claude`が調査と実装を行い、検証に通ったものをDraft PRにするツールです。現在はCLIのみで、Web UIはこの上に載せる予定です。
+GitHub IssueのURLを渡すと、ローカルの`claude`が調査と実装を行い、検証に通ったものをDraft PRにするツールです。Web UIとCLIのどちらからでも使えます。
 
 ## 準備
 必要なもの: macOS、Node.js 20以上、git、ログイン済みの`gh`と`claude`
@@ -12,6 +12,14 @@ cp config.example.yaml ~/.pathfinder-issue-to-pr/config.yaml   # 対象リポジ
 ```
 
 ## 使い方
+### Web UI
+```sh
+npm run web   # 画面をビルドして http://localhost:4580 で起動
+```
+
+IssueのURLを入れて開始すると、経過の確認、質問への回答、方針の承認、停止を画面から行えます。ポートは`npm run web -- --port 5000`のように変えられます。サーバーを終了すると、実行中のジョブも停止します。CLIで実行したジョブも履歴に出ますが、画面からは操作できません。
+
+### CLI
 ```sh
 npm run dev -- https://github.com/owner/name/issues/123 --dry-run  # コミットまで
 npm run dev -- https://github.com/owner/name/issues/123            # Draft PRまで
@@ -22,7 +30,10 @@ npm run dev -- https://github.com/owner/name/issues/123            # Draft PRま
 ## 構成
 - `src/core/`: ジョブの進行、設定、プロンプト。UIや外部サービスに依存しない
 - `src/adapters/`: GitHub、Claude CLI、git worktree、サンドボックスの実装
-- `src/cli.ts`: 部品の組み立てと端末表示
+- `src/app.ts`: CLIとWeb UIで共通の部品の組み立てと、イベントの記録
+- `src/cli.ts`: CLIの端末表示
+- `src/web.ts`、`src/server/`: Web UI用のローカルサーバー
+- `web/`: 画面(React + Vite)
 
 差し替えられる境界は`src/core/types.ts`の`IssueSource`、`AgentRunner`、`WorkspaceProvider`、`Publisher`、`Interaction`です。
 
@@ -31,6 +42,7 @@ npm run dev -- https://github.com/owner/name/issues/123            # Draft PRま
 - Claudeはコマンドを実行できず、作業フォルダ内のファイルだけを扱う
 - `setup`と`verify`はmacOSのサンドボックスで動く。書き込みは作業フォルダと専用の一時領域のみ、環境変数は最小限。`verify`はlocalhost以外と通信できない
 - `protectedPaths`(既定は`.github/`)が変更されたら、pushせずに止める
+- Web UIのサーバーは127.0.0.1だけで待ち受け、別サイトからの操作を拒否する。ログイン機能はないため、外部に公開しない
 - コミットとpushでは、対象リポジトリのGitフックを実行しない(Git LFSのpushも未対応)
 
 サンドボックスは完全な隔離ではありません。主な認証情報の場所は読めないようにしていますが、それ以外のファイルは読めます。また`setup`は外部と通信できます。
@@ -40,3 +52,5 @@ npm run dev -- https://github.com/owner/name/issues/123            # Draft PRま
 npm test
 npm run typecheck
 ```
+
+画面を編集するときは、`npm run dev:server`と`npm run dev:ui`を別々の端末で起動し、http://localhost:5173 を開きます。画面の変更はすぐに反映されます。

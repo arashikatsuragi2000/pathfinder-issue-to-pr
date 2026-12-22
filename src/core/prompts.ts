@@ -44,6 +44,9 @@ ${text}
 - summary には原因と方針を簡潔に書く。`;
 }
 
+export const formatAnswers = (questions: string[], answers: string[]) =>
+  questions.map((q, i) => `質問: ${q}\n回答: ${answers[i] ?? ""}`).join("\n\n");
+
 export const revisePrompt = (reply: string) =>
   `利用者からの返答です。\n\n${reply}\n\nこれを踏まえて方針を更新してください。まだファイルは変更しません。`;
 
