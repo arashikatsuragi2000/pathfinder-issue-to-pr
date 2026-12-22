@@ -1,4 +1,4 @@
-import type { ConfigInfo, JobSummary, Reply } from "../../src/server/api.js";
+import type { ConfigInfo, IssueList, JobSummary, Reply } from "../../src/server/api.js";
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -16,6 +16,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 
 export const api = {
   config: () => request<ConfigInfo>("/config"),
+  issues: (repo: string) => request<IssueList>(`/issues?repo=${encodeURIComponent(repo)}`),
   jobs: () => request<JobSummary[]>("/jobs"),
   start: (url: string, dryRun: boolean) => request<{ id: string }>("/jobs", { url, dryRun }),
   reply: (id: string, reply: Reply) => request<object>(`/jobs/${id}/reply`, reply),

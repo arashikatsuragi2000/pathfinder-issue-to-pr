@@ -4,7 +4,7 @@ import { findRepo } from "../core/config.js";
 import { runJob } from "../core/job.js";
 import { formatAnswers } from "../core/prompts.js";
 import type { Interaction, JobEvent, Plan } from "../core/types.js";
-import type { JobSummary, Reply } from "./api.js";
+import type { IssueList, JobSummary, Reply } from "./api.js";
 
 export class HttpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -20,6 +20,7 @@ interface ActiveJob {
   finished: Promise<void>;
 }
 
+const MAX_ISSUES = 100;
 const JOB_ID = /^\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -28,6 +29,22 @@ export class JobManager {
   private readonly active = new Map<string, ActiveJob>();
 
   constructor(private readonly jobsDir: string, private readonly createDeps: () => BaseDeps) {}
+
+  async issues(repo: string, signal: AbortSignal): Promise<IssueList> {
+    let deps: BaseDeps, name: string;
+    try {
+      deps = this.createDeps();
+      name = findRepo(deps.config, repo).repo;
+    } catch (e) {
+      throw new HttpError(400, message(e));
+    }
+    try {
+      const found = await deps.source.list(name, MAX_ISSUES + 1, signal);
+      return { issues: found.slice(0, MAX_ISSUES), truncated: found.length > MAX_ISSUES };
+    } catch (e) {
+      throw new HttpError(502, `Issueの一覧を取得できませんでした:\n${message(e)}`);
+    }
+  }
 
   start(url: string, dryRun: boolean): string {
     let deps: BaseDeps, issueUrl: string;
