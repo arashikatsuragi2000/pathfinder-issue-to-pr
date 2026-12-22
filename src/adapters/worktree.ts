@@ -13,13 +13,31 @@ export class GitWorktreeProvider implements WorkspaceProvider {
 
   async create(repo: RepoConfig, issue: IssueRef, jobDir: string, signal: AbortSignal): Promise<Workspace> {
     const main = (args: string[], x: ExecOptions = {}) => execOk("git", [...SAFE, "-C", repo.path, ...args], x);
-    const origin = (await main(["remote", "get-url", "origin"])).trim();
-    const slug = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(origin)?.[1];
-    if (slug?.toLowerCase() !== repo.repo.toLowerCase()) {
-      throw new Error(`${repo.path} のoriginが ${repo.repo} と一致しません。`);
-    }
+    await assertOrigin(repo, main);
     return createWorktree(repo, issue, jobDir, this.o.commandTimeoutMs, main, signal);
   }
+}
+
+async function assertOrigin(repo: Pick<RepoConfig, "repo" | "path">, main: (args: string[], x?: ExecOptions) => Promise<string>) {
+  const origin = (await main(["remote", "get-url", "origin"])).trim();
+  const slug = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(origin)?.[1];
+  if (slug?.toLowerCase() !== repo.repo.toLowerCase()) {
+    throw new Error(`${repo.path} のoriginが ${repo.repo} と一致しません。`);
+  }
+}
+
+/** 登録するフォルダが、originがrepoと一致するGitリポジトリの最上位であることを確かめる */
+export async function checkRepoDir(repo: Pick<RepoConfig, "repo" | "path">): Promise<void> {
+  let dir: string;
+  try { dir = realpathSync(repo.path); } catch { throw new Error(`${repo.path} が見つかりません。`); }
+  const main = (args: string[], x: ExecOptions = {}) =>
+    execOk("git", [...SAFE, "-C", dir, ...args], { timeoutMs: 30_000, ...x });
+  let top: string;
+  try { top = realpathSync((await main(["rev-parse", "--show-toplevel"])).trim()); } catch {
+    throw new Error(`${repo.path} はGitリポジトリではありません。`);
+  }
+  if (top !== dir) throw new Error(`${repo.path} はGitリポジトリの最上位のフォルダではありません。`);
+  await assertOrigin(repo, main);
 }
 
 export async function createWorktree(

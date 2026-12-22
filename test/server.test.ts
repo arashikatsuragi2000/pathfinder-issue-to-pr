@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -7,7 +7,8 @@ import test, { type TestContext } from "node:test";
 import type { JobEvent } from "../src/core/types.js";
 import { createWebServer } from "../src/server/http.js";
 import { JobManager } from "../src/server/jobs.js";
-import { FIXED, URL_, deps, edit, fixture, plan, type Step } from "./helpers.js";
+import { RepoStore } from "../src/server/repos.js";
+import { FIXED, URL_, deps, edit, fixture, git, plan, type Step } from "./helpers.js";
 
 async function serve(t: TestContext, steps: Step[], repoOptions: object = {}) {
   const f = fixture();
@@ -17,7 +18,8 @@ async function serve(t: TestContext, steps: Step[], repoOptions: object = {}) {
   mkdirSync(uiDir);
   writeFileSync(join(uiDir, "index.html"), "<p>ui</p>");
   writeFileSync(join(f.root, "secret.txt"), "secret");
-  const server = createWebServer({ jobs, config: () => ({ repos: [] }), uiDir });
+  const file = join(f.root, "home", "config.yaml");
+  const server = createWebServer({ jobs, repos: new RepoStore(() => file), uiDir });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   t.after(async () => { await jobs.stopAll(); server.closeAllConnections(); server.close(); });
   const port = (server.address() as AddressInfo).port;
@@ -28,7 +30,16 @@ async function serve(t: TestContext, steps: Step[], repoOptions: object = {}) {
     });
     return { status: r.status, body: await r.json() as any };
   };
-  return { ...x, base, port, post };
+  return { ...x, base, port, post, root: f.root, file };
+}
+
+/** originがGitHubのURLになっているGitリポジトリを作る */
+function gitRepo(root: string, name: string, slug: string) {
+  const dir = join(root, name);
+  mkdirSync(dir);
+  git(dir, "init", "-q", "-b", "main");
+  git(dir, "remote", "add", "origin", `https://github.com/${slug}.git`);
+  return dir;
 }
 
 /** 終了までイベントを読む。onEventで途中の操作を挟める */
@@ -111,6 +122,75 @@ test("登録したリポジトリのIssueだけを一覧にする", async (t) =>
   const ng = await get("me/demo");
   assert.equal(ng.status, 502);
   assert.match(ng.body.error, /gh失敗/);
+});
+
+test("画面から登録・編集・登録解除でき、コメントと他の設定を残す", async (t) => {
+  const s = await serve(t, []);
+  const a = gitRepo(s.root, "a", "me/a"), b = gitRepo(s.root, "b", "me/b");
+  const config = async () => (await (await fetch(`${s.base}/api/config`)).json()) as any;
+  const text = () => readFileSync(s.file, "utf8");
+
+  const empty = await config();
+  assert.deepEqual([empty.version, empty.repos, empty.defaults.baseBranch], ["", [], "main"]);
+  const first = await s.post("/api/repos", { version: "", repo: { repo: "me/a", path: a, verify: "npm test" } });
+  assert.equal(first.status, 200, "設定ファイルがなくても、最初の1件で作られる");
+  assert.deepEqual(first.body.repos.map((r: any) => [r.repo, r.baseBranch, r.approval]), [["me/a", "main", "when-unclear"]]);
+
+  // 手で書いたコメントと、repos以外の設定
+  writeFileSync(s.file, `# 手で書いたコメント\nmodel: opus\n${text()}`);
+  const v1 = (await config()).version;
+  const second = await s.post("/api/repos", { version: v1, repo: { repo: "me/b", path: b, verify: "make test", approval: "never" } });
+  assert.equal(second.status, 200);
+  assert.match(text(), /^# 手で書いたコメント\nmodel: opus\n/);
+  assert.equal(second.body.repos.length, 2);
+
+  // 拒否される場合は、ファイルを変えない
+  const before = text(), v2 = second.body.version;
+  const reject = async (path: string, body: object, status: number, error: RegExp) => {
+    const r = await s.post(path, body);
+    assert.equal(r.status, status);
+    assert.match(r.body.error, error);
+    assert.equal(text(), before);
+  };
+  const ok = { repo: "me/c", path: a, verify: "npm test" };
+  await reject("/api/repos", { version: v2, repo: { ...ok, repo: "ME/A" } }, 409, /既に登録/);
+  await reject("/api/repos", { version: v1, repo: { ...ok, repo: "me/a" } }, 409, /変更されています/);
+  await reject("/api/repos", { version: v2, repo: ok }, 400, /一致しません/);
+  await reject("/api/repos", { version: v2, repo: { ...ok, repo: "me/a", path: join(s.root, "none") } }, 400, /見つかりません/);
+  await reject("/api/repos", { version: v2, repo: { ...ok, path: s.root } }, 400, /Gitリポジトリではありません/);
+  await reject("/api/repos", { version: v2, repo: { ...ok, repo: "me/b", path: b, verify: "" } }, 400, /verify/);
+  await reject("/api/repos/update", { version: v2, name: "me/a", repo: { repo: "me/b", path: a, verify: "x" } }, 400, /一致しません/);
+  await reject("/api/repos/update", { version: v2, name: "me/zzz", repo: { repo: "me/a", path: a, verify: "x" } }, 400, /登録されていません/);
+
+  const edited = await s.post("/api/repos/update", { version: v2, name: "me/a", repo: { repo: "me/a", path: a, verify: "npm run check", maxFixAttempts: 5 } });
+  assert.equal(edited.status, 200);
+  assert.match(text(), /^# 手で書いたコメント\nmodel: opus\n/);
+  assert.deepEqual(edited.body.repos.map((r: any) => [r.repo, r.verify, r.maxFixAttempts]), [["me/a", "npm run check", 5], ["me/b", "make test", 2]]);
+
+  const removed = await s.post("/api/repos/remove", { version: edited.body.version, name: "me/b" });
+  assert.deepEqual(removed.body.repos.map((r: any) => r.repo), ["me/a"]);
+  assert.match(text(), /model: opus/);
+  assert.ok(existsSync(b), "登録解除でフォルダは消さない");
+  const last = await s.post("/api/repos/remove", { version: removed.body.version, name: "me/a" });
+  assert.equal(last.status, 400);
+  assert.deepEqual((await config()).repos.map((r: any) => r.repo), ["me/a"]);
+});
+
+test("設定を変えるAPIにも、Host・Origin・JSONの検査を適用する", async (t) => {
+  const s = await serve(t, []);
+  const a = gitRepo(s.root, "a", "me/a");
+  const body = { version: "", repo: { repo: "me/a", path: a, verify: "npm test" } };
+  for (const path of ["/api/repos", "/api/repos/update", "/api/repos/remove"]) {
+    assert.equal((await s.post(path, body, { Origin: "https://evil.example" })).status, 403);
+    assert.equal((await s.post(path, body, { "Content-Type": "text/plain" })).status, 415);
+  }
+  const raw = await new Promise<number>((resolve, reject) => {
+    httpRequest({ host: "127.0.0.1", port: s.port, path: "/api/repos", method: "POST", headers: { host: "evil.example", "content-type": "application/json" } },
+      (r) => { r.resume(); resolve(r.statusCode!); }).on("error", reject).end(JSON.stringify(body));
+  });
+  assert.equal(raw, 403);
+  assert.equal((await s.post("/api/repos", { ...body, extra: 1 })).status, 400, "未知の項目は断る");
+  assert.equal(existsSync(s.file), false);
 });
 
 test("別サイトからの操作とフォルダ外の読み取りを断る", async (t) => {

@@ -5,20 +5,23 @@ import { HistoryList } from "./HistoryList.js";
 import { IssueList } from "./IssueList.js";
 import { IssueStart } from "./IssueStart.js";
 import { JobView } from "./JobView.js";
+import { RepoForm } from "./RepoForm.js";
+import { RepoList } from "./RepoList.js";
 
 /** 左の機能。追加するときはここに1行足し、リストと詳細を App に対応させる */
 const FEATURES = [
   { id: "history", label: "履歴" },
   { id: "issues", label: "Issueリスト" },
+  { id: "repos", label: "リポジトリ" },
 ] as const;
 type FeatureId = (typeof FEATURES)[number]["id"];
 
-/** #/history, #/history/<ジョブID>, #/issues, #/issues/<IssueのURL(エンコード済み)> */
+/** #/history, #/history/<ジョブID>, #/issues, #/issues/<IssueのURL(エンコード済み)>, #/repos, #/repos/<owner/name(エンコード済み)|new> */
 function parseHash() {
-  const [, feature, item] = /^#\/(history|issues)(?:\/(.+))?$/.exec(location.hash) ?? [];
-  const id: FeatureId = feature === "history" ? "history" : "issues";
+  const [, feature, item] = /^#\/(history|issues|repos)(?:\/(.+))?$/.exec(location.hash) ?? [];
+  const id: FeatureId = feature === "history" || feature === "repos" ? feature : "issues";
   let selected = item;
-  if (id === "issues" && item) {
+  if (id !== "history" && item) {
     try { selected = decodeURIComponent(item); } catch { selected = undefined; }
   }
   return { feature: id, selected };
@@ -73,6 +76,7 @@ export function App() {
       <section className="list-pane" aria-label={FEATURES.find((f) => f.id === feature)?.label}>
         {feature === "history" && <HistoryList jobs={jobs} error={listError} selected={selected} />}
         {feature === "issues" && <IssueList config={config} configError={configError} onReload={loadConfig} selected={selected} />}
+        {feature === "repos" && <RepoList config={config} configError={configError} onReload={loadConfig} selected={selected} />}
       </section>
       <main>
         {selected && <a className="back" href={`#/${feature}`}>← 一覧に戻る</a>}
@@ -83,6 +87,10 @@ export function App() {
           ? <IssueStart key={selected} url={selected} config={config}
               onStarted={(id) => { location.hash = `#/history/${id}`; void refresh(); }} />
           : <div className="page"><p className="muted">リストからIssueを選んでください。</p></div>)}
+        {feature === "repos" && (selected && config
+          ? <RepoForm key={selected} config={config} selected={selected}
+              onChange={(c) => { setConfig(c); setConfigError(undefined); }} onReload={loadConfig} />
+          : <div className="page"><p className="muted">リストからリポジトリを選ぶか、追加してください。</p></div>)}
       </main>
     </div>
   );

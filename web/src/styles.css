@@ -54,7 +54,7 @@ main { overflow-y: auto; min-width: 0; }
 .error { color: var(--red); }
 
 .field { display: grid; gap: 6px; font-weight: 600; }
-input[type="url"], textarea { font: inherit; font-weight: 400; width: 100%; padding: 9px 11px; color: inherit; background: var(--bg); border: 1px solid light-dark(#8d9995, #66736f); border-radius: 6px; }
+input[type="url"], input[type="text"], input[type="number"], select, textarea { font: inherit; font-weight: 400; width: 100%; padding: 9px 11px; color: inherit; background: var(--bg); border: 1px solid light-dark(#8d9995, #66736f); border-radius: 6px; }
 textarea { resize: vertical; }
 .check { display: flex; gap: 8px; align-items: baseline; }
 .check input { accent-color: var(--accent); }
@@ -64,6 +64,8 @@ button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 button.danger { color: var(--red); }
 
+.actions { display: flex; gap: 12px; }
+.repo-filter { padding: 0 8px; font-size: 13px; }
 .repos { list-style: none; padding: 0; margin-top: 8px; border-top: 1px solid var(--line); }
 .repos > li { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .repos > li > strong { padding: 0 8px; }
