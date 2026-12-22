@@ -41,7 +41,7 @@ export function IssuePicker({ repo, selected, onSelect }: { repo: string; select
       )}
       <div className="issue-foot muted">
         <button type="button" onClick={load} disabled={loading}>{loading ? "取得しています…" : "更新"}</button>
-        {list?.truncated && <span>新しい{list.issues.length}件だけを表示しています。ほかはURLで指定してください。</span>}
+        {list?.truncated && <span>新しい{list.issues.length}件だけを表示しています。古いIssueは表示されません。</span>}
       </div>
     </>
   );

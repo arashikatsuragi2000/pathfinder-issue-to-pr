@@ -1,15 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ConfigInfo, JobSummary } from "../../src/server/api.js";
-import { api, errorText, issueName } from "./api.js";
+import { api, errorText } from "./api.js";
+import { HistoryList } from "./HistoryList.js";
+import { IssueList } from "./IssueList.js";
+import { IssueStart } from "./IssueStart.js";
 import { JobView } from "./JobView.js";
-import { NewJob } from "./NewJob.js";
-import { StageBadge } from "./StageBadge.js";
 
-const currentJob = () => /^#\/jobs\/([\w-]+)$/.exec(location.hash)?.[1];
-const dateTime = new Intl.DateTimeFormat("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+/** 左の機能。追加するときはここに1行足し、リストと詳細を App に対応させる */
+const FEATURES = [
+  { id: "history", label: "履歴" },
+  { id: "issues", label: "Issueリスト" },
+] as const;
+type FeatureId = (typeof FEATURES)[number]["id"];
+
+/** #/history, #/history/<ジョブID>, #/issues, #/issues/<IssueのURL(エンコード済み)> */
+function parseHash() {
+  const [, feature, item] = /^#\/(history|issues)(?:\/(.+))?$/.exec(location.hash) ?? [];
+  const id: FeatureId = feature === "history" ? "history" : "issues";
+  let selected = item;
+  if (id === "issues" && item) {
+    try { selected = decodeURIComponent(item); } catch { selected = undefined; }
+  }
+  return { feature: id, selected };
+}
 
 export function App() {
-  const [jobId, setJobId] = useState(currentJob);
+  const [route, setRoute] = useState(parseHash);
   const [jobs, setJobs] = useState<JobSummary[]>();
   const [config, setConfig] = useState<ConfigInfo>();
   const [configError, setConfigError] = useState<string>();
@@ -23,7 +39,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setJobId(currentJob());
+    const onHash = () => setRoute(parseHash());
     addEventListener("hashchange", onHash);
     return () => removeEventListener("hashchange", onHash);
   }, []);
@@ -38,37 +54,35 @@ export function App() {
   const waiting = jobs?.filter((j) => j.active && j.stage === "waiting").length ?? 0;
   useEffect(() => { document.title = waiting ? `(${waiting}) 確認待ち - Pathfinder` : "Pathfinder"; }, [waiting]);
 
+  const { feature, selected } = route;
   return (
-    <div className="layout">
-      <aside className="sidebar">
-        <div className="brand">
-          <a href="#/">Pathfinder</a>
-          {jobId && <a className="button" href="#/">新しいジョブ</a>}
-        </div>
-        <nav aria-label="ジョブの履歴">
-          <h2>履歴</h2>
-          {listError && <p className="error" role="alert">{listError}</p>}
-          {jobs?.length === 0 && <p className="muted">まだジョブはありません。</p>}
-          <ul className="jobs">
-            {jobs?.map((j) => (
-              <li key={j.id}>
-                <a href={`#/jobs/${j.id}`} aria-current={j.id === jobId ? "page" : undefined}>
-                  <span className="job-name">{issueName(j.url)}</span>
-                  <span className="job-meta">
-                    <time dateTime={j.startedAt}>{dateTime.format(new Date(j.startedAt))}</time>
-                    <StageBadge stage={j.stage} active={j.active} />
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </aside>
+    <div className="layout" data-selected={selected ? "" : undefined}>
+      <nav className="features" aria-label="機能">
+        <a className="brand" href="#/">Pathfinder</a>
+        <ul>
+          {FEATURES.map((f) => (
+            <li key={f.id}>
+              <a href={`#/${f.id}`} aria-current={f.id === feature ? "page" : undefined}>
+                {f.label}
+                {f.id === "history" && waiting > 0 && <span className="count" aria-label={`確認待ち ${waiting}件`}>{waiting}</span>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <section className="list-pane" aria-label={FEATURES.find((f) => f.id === feature)?.label}>
+        {feature === "history" && <HistoryList jobs={jobs} error={listError} selected={selected} />}
+        {feature === "issues" && <IssueList config={config} configError={configError} onReload={loadConfig} selected={selected} />}
+      </section>
       <main>
-        {jobId
-          ? <JobView key={jobId} id={jobId} onChange={refresh} />
-          : <NewJob config={config} configError={configError} onReload={loadConfig}
-              onStarted={(id) => { location.hash = `#/jobs/${id}`; void refresh(); }} />}
+        {selected && <a className="back" href={`#/${feature}`}>← 一覧に戻る</a>}
+        {feature === "history" && (selected
+          ? <JobView key={selected} id={selected} onChange={refresh} />
+          : <div className="page"><p className="muted">左のリストからジョブを選んでください。</p></div>)}
+        {feature === "issues" && (selected
+          ? <IssueStart key={selected} url={selected} config={config}
+              onStarted={(id) => { location.hash = `#/history/${id}`; void refresh(); }} />
+          : <div className="page"><p className="muted">リストからIssueを選んでください。</p></div>)}
       </main>
     </div>
   );
