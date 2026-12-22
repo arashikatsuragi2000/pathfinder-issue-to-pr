@@ -45,6 +45,7 @@ export function deps(f: ReturnType<typeof fixture>, steps: Step[], repoOptions: 
     config, jobsDir: join(f.root, "jobs"),
     source: {
       parse: (u) => new GitHubIssueSource().parse(u),
+      list: async () => [{ number: 7, title: "sum([])が例外になる", url: URL_, labels: ["bug"], updatedAt: "2026-01-01T00:00:00Z" }],
       fetch: async (ref) => ({ ...ref, title: "sum([])が例外になる", body: "空配列では0を返してほしい", state: "OPEN", comments: [] }),
     },
     runner: {

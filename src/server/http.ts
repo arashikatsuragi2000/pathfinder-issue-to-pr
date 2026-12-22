@@ -37,11 +37,16 @@ export function createWebServer(o: ServerOptions): Server {
 
 async function handle(o: ServerOptions, req: IncomingMessage, res: ServerResponse) {
   guard(req);
-  const path = new URL(req.url ?? "/", "http://localhost").pathname;
+  const { pathname: path, searchParams } = new URL(req.url ?? "/", "http://localhost");
   const route = `${req.method} ${path}`;
 
   if (route === "GET /api/config") {
     try { return json(res, 200, o.config()); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  if (route === "GET /api/issues") {
+    const abort = new AbortController();
+    res.on("close", () => abort.abort());
+    return json(res, 200, await o.jobs.issues(searchParams.get("repo") ?? "", abort.signal));
   }
   if (route === "GET /api/jobs") return json(res, 200, o.jobs.list());
   if (route === "POST /api/jobs") {

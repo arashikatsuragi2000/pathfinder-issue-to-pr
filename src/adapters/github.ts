@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Issue, IssueRef, IssueSource, Publisher } from "../core/types.js";
+import type { Issue, IssueRef, IssueSource, IssueSummary, Publisher } from "../core/types.js";
 import { execOk } from "./exec.js";
 
 const IssueSchema = z.object({
@@ -9,6 +9,14 @@ const IssueSchema = z.object({
   state: z.string(),
   comments: z.array(z.object({ author: z.object({ login: z.string() }).nullable(), body: z.string() })),
 });
+
+const IssueListSchema = z.array(z.object({
+  number: z.number(),
+  title: z.string(),
+  url: z.string(),
+  labels: z.array(z.object({ name: z.string() })),
+  updatedAt: z.string(),
+}));
 
 export class GitHubIssueSource implements IssueSource {
   parse(url: string): IssueRef {
@@ -23,6 +31,13 @@ export class GitHubIssueSource implements IssueSource {
     // ghはPRの番号を渡しても応答するため、URLで見分ける
     if (!/\/issues\/\d+$/.test(url)) throw new Error(`#${ref.number} はIssueではありません: ${url}`);
     return { ...ref, ...d, comments: d.comments.map((c) => ({ author: c.author?.login ?? "不明", body: c.body })) };
+  }
+
+  async list(repo: string, limit: number, signal: AbortSignal): Promise<IssueSummary[]> {
+    const out = await execOk("gh", [
+      "issue", "list", "--repo", repo, "--state", "open", "--limit", String(limit), "--json", "number,title,url,labels,updatedAt",
+    ], { signal, timeoutMs: 30_000 });
+    return IssueListSchema.parse(JSON.parse(out)).map((i) => ({ ...i, labels: i.labels.map((l) => l.name) }));
   }
 }
 

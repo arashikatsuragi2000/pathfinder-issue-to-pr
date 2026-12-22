@@ -1,5 +1,5 @@
 import type { RepoConfig } from "../core/config.js";
-import type { Stage } from "../core/types.js";
+import type { IssueSummary, Stage } from "../core/types.js";
 
 // 画面とサーバーの間でやり取りする型
 export interface JobSummary {
@@ -12,6 +12,7 @@ export interface JobSummary {
   prUrl?: string;
 }
 export interface ConfigInfo { repos: Pick<RepoConfig, "repo" | "approval" | "verify">[] }
+export interface IssueList { issues: IssueSummary[]; /** 上限で打ち切ったか */ truncated: boolean }
 export type Reply =
   | { type: "approve" }
   | { type: "revise"; text: string }

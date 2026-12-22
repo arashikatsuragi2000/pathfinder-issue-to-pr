@@ -8,6 +8,8 @@ export interface Issue extends IssueRef {
   comments: { author: string; body: string }[];
 }
 
+export interface IssueSummary { number: number; title: string; url: string; labels: string[]; updatedAt: string }
+
 export interface Plan {
   status: "ready" | "needs_input";
   summary: string;
@@ -26,6 +28,8 @@ export interface ChangeReport {
 export interface IssueSource {
   parse(url: string): IssueRef;
   fetch(ref: IssueRef, signal: AbortSignal): Promise<Issue>;
+  /** 未完了のIssueを新しい順に返す */
+  list(repo: string, limit: number, signal: AbortSignal): Promise<IssueSummary[]>;
 }
 
 export interface AgentRequest {

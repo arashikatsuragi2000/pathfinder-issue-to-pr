@@ -98,6 +98,21 @@ test("不正なURLと未登録のリポジトリは、ジョブを作らずに�
   assert.deepEqual(await (await fetch(`${s.base}/api/jobs`)).json(), []);
 });
 
+test("登録したリポジトリのIssueだけを一覧にする", async (t) => {
+  const s = await serve(t, []);
+  const get = async (repo: string) => {
+    const r = await fetch(`${s.base}/api/issues?repo=${encodeURIComponent(repo)}`);
+    return { status: r.status, body: await r.json() as any };
+  };
+  const ok = await get("me/demo");
+  assert.deepEqual([ok.status, ok.body.issues[0].url, ok.body.truncated], [200, URL_, false]);
+  assert.equal((await get("evil/x")).status, 400);
+  s.d.source.list = async () => { throw new Error("gh失敗"); };
+  const ng = await get("me/demo");
+  assert.equal(ng.status, 502);
+  assert.match(ng.body.error, /gh失敗/);
+});
+
 test("別サイトからの操作とフォルダ外の読み取りを断る", async (t) => {
   const s = await serve(t, []);
   assert.equal((await s.post("/api/jobs", { url: URL_ }, { Origin: "https://evil.example" })).status, 403);

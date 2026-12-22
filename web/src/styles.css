@@ -60,7 +60,15 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.danger { color: var(--red); }
 
 .repos { list-style: none; padding: 0; margin-top: 8px; border-top: 1px solid var(--line); }
-.repos li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.repos > li { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.repo-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.issues { list-style: none; padding: 0; }
+.issues button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 8px 10px; font-size: 15px; font-weight: 400; text-align: left; white-space: normal; border-color: transparent; }
+.issues button:hover:not(:disabled) { background: var(--side); border-color: transparent; }
+.issues button[aria-pressed="true"] { background: var(--green-bg); border-color: var(--accent); }
+.issue-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.issue-foot { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.issue-foot button { padding: 2px 10px; font-size: 13px; }
 
 .badge { font-size: 12px; font-weight: 600; line-height: 1.6; padding: 0 8px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .badge.running, .badge.done { color: var(--accent); border-color: currentColor; }
