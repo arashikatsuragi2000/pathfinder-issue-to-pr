@@ -7,11 +7,19 @@ import { IssueStart } from "./IssueStart.js";
 import { JobView } from "./JobView.js";
 import { RepoForm } from "./RepoForm.js";
 import { RepoList } from "./RepoList.js";
+import { inRepo } from "./repoFilter.js";
 
-/** 左の機能。追加するときはここに1行足し、リストと詳細を App に対応させる */
+const REPO_KEY = "pathfinder.issueRepo";
+const ALL = "";
+const loadRepo = () => { try { return localStorage.getItem(REPO_KEY) ?? ALL; } catch { return ALL; } };
+const saveRepo = (v: string) => {
+  try { localStorage.setItem(REPO_KEY, v); } catch { /* 保存できなくても表示は切り替える */ }
+};
+
+/** 左の機能。追加するときはここに1行足し、リストと詳細を App に対応させる。「リポジトリ」は選択欄の横のリンクから開く */
 const FEATURES = [
-  { id: "history", label: "履歴" },
   { id: "issues", label: "Issueリスト" },
+  { id: "history", label: "履歴" },
   { id: "repos", label: "リポジトリ" },
 ] as const;
 type FeatureId = (typeof FEATURES)[number]["id"];
@@ -35,6 +43,7 @@ export function App() {
   const [listError, setListError] = useState<string>();
   /** 直前に保存したリポジトリ。移動先で「保存しました。」を出すために覚える */
   const [savedRepo, setSavedRepo] = useState<string>();
+  const [repoFilter, setRepoFilter] = useState(loadRepo);
 
   const refresh = useCallback(async () => {
     try { setJobs(await api.jobs()); setListError(undefined); } catch (e) { setListError(errorText(e)); }
@@ -65,12 +74,40 @@ export function App() {
   useEffect(() => { document.title = waiting ? `(${waiting}) 確認待ち - Pathfinder` : "Pathfinder"; }, [waiting]);
 
   const { feature, selected } = route;
+
+  // 設定を読めている間に、登録解除されたリポジトリが選ばれていたら「すべて」に戻す
+  const repo = config && !config.repos.some((r) => r.repo === repoFilter) ? ALL : repoFilter;
+  useEffect(() => {
+    if (repo !== repoFilter) { setRepoFilter(repo); saveRepo(repo); }
+  }, [repo, repoFilter]);
+
+  const chooseRepo = (v: string) => {
+    setRepoFilter(v);
+    saveRepo(v);
+    // 右に表示中のジョブやIssueが対象外になったら閉じる(実行中のジョブは止めない)
+    if (selected && (feature === "history" || feature === "issues")) {
+      const url = feature === "issues" ? selected : jobs?.find((j) => j.id === selected)?.url;
+      if (url !== undefined && !inRepo(url, v)) location.hash = `#/${feature}`;
+    }
+  };
+
   return (
     <div className="layout" data-selected={selected ? "" : undefined}>
       <nav className="features" aria-label="機能">
         <a className="brand" href="#/">Pathfinder</a>
+        <div className="repo-switch">
+          {config && config.repos.length > 0 && (
+            <label className="field repo-filter">リポジトリ
+              <select value={repo} onChange={(e) => chooseRepo(e.target.value)}>
+                <option value={ALL}>すべて</option>
+                {config.repos.map((r) => <option key={r.repo} value={r.repo}>{r.repo}</option>)}
+              </select>
+            </label>
+          )}
+          <a href="#/repos" aria-current={feature === "repos" ? "page" : undefined}>登録・編集</a>
+        </div>
         <ul>
-          {FEATURES.map((f) => (
+          {FEATURES.filter((f) => f.id !== "repos").map((f) => (
             <li key={f.id}>
               <a href={`#/${f.id}`} aria-current={f.id === feature ? "page" : undefined}>
                 {f.label}
@@ -81,8 +118,8 @@ export function App() {
         </ul>
       </nav>
       <section className="list-pane" aria-label={FEATURES.find((f) => f.id === feature)?.label}>
-        {feature === "history" && <HistoryList jobs={jobs} error={listError} selected={selected} />}
-        {feature === "issues" && <IssueList config={config} configError={configError} onReload={loadConfig} selected={selected} />}
+        {feature === "history" && <HistoryList jobs={jobs} error={listError} selected={selected} repo={repo} />}
+        {feature === "issues" && <IssueList config={config} configError={configError} onReload={loadConfig} selected={selected} repo={repo} />}
         {feature === "repos" && <RepoList config={config} configError={configError} onReload={loadConfig} selected={selected} />}
       </section>
       <main>
