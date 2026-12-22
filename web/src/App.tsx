@@ -33,6 +33,8 @@ export function App() {
   const [config, setConfig] = useState<ConfigInfo>();
   const [configError, setConfigError] = useState<string>();
   const [listError, setListError] = useState<string>();
+  /** 直前に保存したリポジトリ。移動先で「保存しました。」を出すために覚える */
+  const [savedRepo, setSavedRepo] = useState<string>();
 
   const refresh = useCallback(async () => {
     try { setJobs(await api.jobs()); setListError(undefined); } catch (e) { setListError(errorText(e)); }
@@ -42,7 +44,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setRoute(parseHash());
+    const onHash = () => {
+      const r = parseHash();
+      setRoute(r);
+      // 保存したリポジトリの画面に移った場合だけ、「保存しました。」を引き継ぐ
+      setSavedRepo((s) => (r.feature === "repos" && r.selected === s ? s : undefined));
+    };
     addEventListener("hashchange", onHash);
     return () => removeEventListener("hashchange", onHash);
   }, []);
@@ -89,6 +96,7 @@ export function App() {
           : <div className="page"><p className="muted">リストからIssueを選んでください。</p></div>)}
         {feature === "repos" && (selected && config
           ? <RepoForm key={selected} config={config} selected={selected}
+              savedAtStart={savedRepo === selected} onSaved={setSavedRepo}
               onChange={(c) => { setConfig(c); setConfigError(undefined); }} onReload={loadConfig} />
           : <div className="page"><p className="muted">リストからリポジトリを選ぶか、追加してください。</p></div>)}
       </main>

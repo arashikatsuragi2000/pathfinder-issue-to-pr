@@ -10,35 +10,40 @@ interface Props {
   selected: string;
   onChange: (config: ConfigInfo) => void;
   onReload: () => void;
+  /** 表示を引き継ぐ。保存したあとに画面が作り直されても「保存しました。」を出すため、App が覚えておく */
+  savedAtStart: boolean;
+  /** 保存したリポジトリ名を知らせる。入力を変えたときは undefined */
+  onSaved: (repo?: string) => void;
 }
 
-/** 既定値と同じ項目は空にして、プレースホルダーで既定値を示す */
-function initial(r: RepoInfo | undefined, d: ConfigInfo["defaults"]) {
+/** 設定ファイルに明示されている項目は、既定値と同じでも値を入れる。書かれていない項目は空にして、プレースホルダーで既定値を示す */
+function initial(r: RepoInfo | undefined) {
+  const has = (k: RepoInfo["explicit"][number]) => !!r?.explicit.includes(k);
   return {
     repo: r?.repo ?? "",
     path: r?.path ?? "",
-    baseBranch: r && r.baseBranch !== d.baseBranch ? r.baseBranch : "",
+    baseBranch: r && has("baseBranch") ? r.baseBranch : "",
     setup: r?.setup ?? "",
     verify: r?.verify ?? "",
-    approval: r && r.approval !== d.approval ? r.approval : "",
-    protectedPaths: r && r.protectedPaths.join("\n") !== d.protectedPaths.join("\n") ? r.protectedPaths.join("\n") : "",
-    maxFixAttempts: r && r.maxFixAttempts !== d.maxFixAttempts ? String(r.maxFixAttempts) : "",
+    approval: r && has("approval") ? r.approval : "",
+    protectedPaths: r && has("protectedPaths") ? r.protectedPaths.join("\n") : "",
+    maxFixAttempts: r && has("maxFixAttempts") ? String(r.maxFixAttempts) : "",
   };
 }
 
 /** リポジトリの追加と編集。保存や登録解除のあとは、サーバーが返した最新の設定に置き換える */
-export function RepoForm({ config, selected, onChange, onReload }: Props) {
+export function RepoForm({ config, selected, onChange, onReload, savedAtStart, onSaved }: Props) {
   const current = selected === "new" ? undefined : config.repos.find((r) => r.repo === selected);
-  const [f, setF] = useState(() => initial(current, config.defaults));
+  const [f, setF] = useState(() => initial(current));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(savedAtStart);
   const d = config.defaults;
 
   if (selected !== "new" && !current && !saved) {
     return <div className="page"><p className="muted">このリポジトリは登録されていません。</p></div>;
   }
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setSaved(false); };
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setSaved(false); onSaved(undefined); };
 
   function body(): RepoBody {
     const b: RepoBody = { repo: f.repo.trim(), path: f.path.trim(), verify: f.verify };
@@ -63,7 +68,7 @@ export function RepoForm({ config, selected, onChange, onReload }: Props) {
     const b = body();
     void run(
       () => (current ? api.updateRepo(config.version, current.repo, b) : api.addRepo(config.version, b)),
-      () => { location.hash = `#/repos/${encodeURIComponent(b.repo)}`; },
+      () => { onSaved(b.repo); location.hash = `#/repos/${encodeURIComponent(b.repo)}`; },
     );
   }
 

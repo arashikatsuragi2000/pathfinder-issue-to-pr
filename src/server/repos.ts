@@ -1,6 +1,6 @@
 import { checkRepoDir } from "../adapters/worktree.js";
 import {
-  ConfigConflictError, REPO_DEFAULTS, changeRepos, configFile, parseConfig, parseRepo, readConfigFile,
+  ConfigConflictError, REPO_DEFAULTS, changeRepos, configFile, explicitKeys, parseConfig, parseRepo, readConfigFile,
   type RepoChange,
 } from "../core/config.js";
 import type { ConfigInfo } from "./api.js";
@@ -15,7 +15,8 @@ export class RepoStore {
   /** 設定ファイルがまだなければ、登録は0件として返す */
   info(): ConfigInfo {
     const { text, version } = readConfigFile(this.file());
-    const repos = version ? parseConfig(text).repos : [];
+    const explicit = version ? explicitKeys(text) : [];
+    const repos = version ? parseConfig(text).repos.map((r, i) => ({ ...r, explicit: explicit[i] ?? [] })) : [];
     return { version, repos, defaults: { ...REPO_DEFAULTS, protectedPaths: [...REPO_DEFAULTS.protectedPaths] } };
   }
 
