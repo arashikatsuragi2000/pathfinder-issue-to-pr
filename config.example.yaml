@@ -1,0 +1,17 @@
+# ~/.pathfinder-issue-to-pr/config.yaml に置く
+# ここに登録したリポジトリだけが実行対象になる
+
+# model: opus               # 省略時はclaudeの既定値
+# maxBudgetUsdPerRun: 5     # Claude呼び出し1回あたりの上限
+agentTimeoutMinutes: 20
+commandTimeoutMinutes: 15
+
+repos:
+  - repo: owner/name
+    path: ~/dev/name
+    baseBranch: main
+    setup: npm ci            # ネットワーク利用可
+    verify: npm test         # localhost以外への通信は不可
+    approval: when-unclear   # always / when-unclear / never(質問が必要なら中止)
+    protectedPaths: [".github/"]
+    maxFixAttempts: 2
