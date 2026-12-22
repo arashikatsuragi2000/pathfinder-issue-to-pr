@@ -28,12 +28,18 @@ code, pre { font-family: var(--mono); font-size: 13px; }
 pre { padding: 12px; max-height: 360px; overflow: auto; background: var(--side); border-radius: 6px; line-height: 1.5; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.layout { display: grid; grid-template-columns: 288px minmax(0, 1fr); min-height: 100vh; }
-.sidebar { background: var(--side); border-right: 1px solid var(--line); padding: 20px 12px; height: 100vh; position: sticky; top: 0; overflow-y: auto; }
-.sidebar h2, .sidebar nav > p { padding: 0 8px; }
-.sidebar h2 { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
-.brand { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 0 8px; margin-bottom: 20px; }
-.brand > a:first-child { font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; }
+.layout { display: grid; grid-template-columns: 168px 320px minmax(0, 1fr); height: 100vh; }
+.features, .list-pane { background: var(--side); border-right: 1px solid var(--line); padding: 20px 12px; overflow-y: auto; }
+.features ul { list-style: none; padding: 0; }
+.features li a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px; border-radius: 6px; color: inherit; text-decoration: none; }
+.features li a:hover { background: light-dark(#e8ecea, #262d2b); }
+.features li a[aria-current] { background: light-dark(#dde5e2, #2f3836); font-weight: 600; }
+.count { font-size: 12px; font-weight: 600; line-height: 1.6; padding: 0 7px; border-radius: 10px; color: var(--amber); background: var(--amber-bg); border: 1px solid currentColor; }
+.list-pane { background: var(--bg); }
+.list-pane h2 { color: var(--muted); font-size: 13px; margin-bottom: 4px; padding: 0 8px; }
+main { overflow-y: auto; min-width: 0; }
+.back { display: none; }
+.brand { display: block; min-height: 36px; padding: 0 8px; margin-bottom: 20px; font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; }
 .jobs { list-style: none; padding: 0; }
 .jobs a { display: block; padding: 8px; border-radius: 6px; color: inherit; text-decoration: none; }
 .jobs a:hover { background: light-dark(#e8ecea, #262d2b); }
@@ -53,7 +59,6 @@ textarea { resize: vertical; }
 .check { display: flex; gap: 8px; align-items: baseline; }
 .check input { accent-color: var(--accent); }
 button, .button { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; text-decoration: none; white-space: nowrap; }
-.brand .button { padding: 3px 10px; font-size: 13px; }
 button:hover:not(:disabled), .button:hover { border-color: var(--muted); }
 button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -61,7 +66,7 @@ button.danger { color: var(--red); }
 
 .repos { list-style: none; padding: 0; margin-top: 8px; border-top: 1px solid var(--line); }
 .repos > li { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
-.repo-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.repos > li > strong { padding: 0 8px; }
 .issues { list-style: none; padding: 0; }
 .issues button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 8px 10px; font-size: 15px; font-weight: 400; text-align: left; white-space: normal; border-color: transparent; }
 .issues button:hover:not(:disabled) { background: var(--side); border-color: transparent; }
@@ -104,7 +109,13 @@ details > pre { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .timeline > li.current::before { animation: none; } }
 
 @media (max-width: 760px) {
-  .layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-  .sidebar { order: 2; position: static; height: auto; border-right: 0; border-top: 1px solid var(--line); }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .features { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .features ul { display: flex; gap: 4px; }
+  .brand { margin: 0; min-height: 0; white-space: nowrap; }
+  .list-pane { border-right: 0; }
+  /* 項目を選んでいる間は詳細だけ、未選択の間はリストだけを出す */
+  .layout:not([data-selected]) main, .layout[data-selected] .list-pane { display: none; }
+  .back { display: inline-block; margin: 12px 16px 0; }
   .page { padding: 20px 16px 32px; }
 }
