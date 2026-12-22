@@ -45,6 +45,8 @@ export function JobView({ id, onChange }: { id: string; onChange: () => void }) 
   const plan = last(events, "plan");
   const result = last(events, "result");
   const session = last(events, "session");
+  // 返答パネルに出している方針は、経過には重ねて表示しない
+  const panelPlan = active && current.stage === "waiting" ? plan : undefined;
 
   async function stop() {
     if (!confirm("このジョブを停止しますか？ 作業フォルダは残ります。")) return;
@@ -72,7 +74,7 @@ export function JobView({ id, onChange }: { id: string; onChange: () => void }) 
       {!active && !isFinal(current.stage) && (
         <p className="notice">このジョブは、この画面からは操作できません。CLIで実行中か、途中で強制終了しています。</p>
       )}
-      {active && current.stage === "waiting" && plan && <ReplyPanel key={plan.at} jobId={id} plan={plan.plan} />}
+      {panelPlan && <ReplyPanel key={panelPlan.at} jobId={id} plan={panelPlan.plan} />}
       {(current.stage === "failed" || current.stage === "stopped") && (
         <div className={`notice ${current.stage}`}>
           <p className="pre">{current.message}</p>
@@ -84,7 +86,7 @@ export function JobView({ id, onChange }: { id: string; onChange: () => void }) 
       <section>
         <h2>経過</h2>
         <ol className="timeline">
-          {sections.map((s, i) => <TimelineItem key={i} section={s} current={i === sections.length - 1 && active} />)}
+          {sections.map((s, i) => <TimelineItem key={i} section={s} current={i === sections.length - 1 && active} hidePlan={panelPlan} />)}
         </ol>
       </section>
     </div>
@@ -108,7 +110,7 @@ function Result({ result, sessionId }: { result: EventOf<"result">; sessionId?: 
   );
 }
 
-function TimelineItem({ section: s, current }: { section: Section; current: boolean }) {
+function TimelineItem({ section: s, current, hidePlan }: { section: Section; current: boolean; hidePlan?: JobEvent }) {
   const progress = s.events.filter((e) => e.type === "progress");
   // 失敗の詳細は上に出しているため、ここでは繰り返さない
   const message = isFinal(s.stage) ? undefined : s.message;
@@ -124,6 +126,7 @@ function TimelineItem({ section: s, current }: { section: Section; current: bool
       )}
       {s.events.map((e, i) => {
         if (e.type === "plan") {
+          if (e === hidePlan) return null;
           return (
             <div key={i} className="plan">
               <p className="pre">{e.plan.summary}</p>
