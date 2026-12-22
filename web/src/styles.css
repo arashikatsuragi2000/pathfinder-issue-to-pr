@@ -66,6 +66,8 @@ button.danger { color: var(--red); }
 
 .actions { display: flex; gap: 12px; }
 .repo-filter { padding: 0 8px; font-size: 13px; }
+.repo-switch { display: grid; gap: 4px; margin-bottom: 16px; }
+.repo-switch > a { padding: 0 8px; font-size: 13px; }
 .repos { list-style: none; padding: 0; margin-top: 8px; border-top: 1px solid var(--line); }
 .repos > li { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .repos > li > strong { padding: 0 8px; }
@@ -112,8 +114,9 @@ details > pre { margin-top: 6px; }
 
 @media (max-width: 760px) {
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .features { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
-  .features ul { display: flex; gap: 4px; }
+  .features { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .features ul { display: flex; gap: 4px; flex-basis: 100%; }
+  .repo-switch { flex: 1 1 100%; margin: 0; }
   .brand { margin: 0; min-height: 0; white-space: nowrap; }
   .list-pane { border-right: 0; }
   /* 項目を選んでいる間は詳細だけ、未選択の間はリストだけを出す */
