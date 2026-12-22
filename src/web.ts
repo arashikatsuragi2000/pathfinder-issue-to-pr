@@ -2,9 +2,9 @@
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createDeps, defaultJobsDir } from "./app.js";
-import { loadConfig } from "./core/config.js";
 import { createWebServer } from "./server/http.js";
 import { JobManager } from "./server/jobs.js";
+import { RepoStore } from "./server/repos.js";
 
 const { values } = parseArgs({ options: { port: { type: "string", default: "4580" } } });
 const port = Number(values.port);
@@ -16,7 +16,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const jobs = new JobManager(defaultJobsDir(), createDeps);
 const server = createWebServer({
   jobs,
-  config: () => ({ repos: loadConfig().repos.map(({ repo, approval, verify }) => ({ repo, approval, verify })) }),
+  repos: new RepoStore(),
   // src/web.ts と dist/web.js のどちらから見ても同じ場所になる
   uiDir: fileURLToPath(new URL("../dist/ui", import.meta.url)),
 });

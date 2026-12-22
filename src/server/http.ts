@@ -2,8 +2,20 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
-import type { ConfigInfo } from "./api.js";
 import { HttpError, type JobManager } from "./jobs.js";
+import type { RepoStore } from "./repos.js";
+
+const short = z.string().max(2_000);
+const RepoBody = z.strictObject({
+  repo: short, path: short, baseBranch: short.optional(), setup: short.optional(), verify: short,
+  approval: z.enum(["always", "when-unclear", "never"]).optional(),
+  protectedPaths: z.array(short).max(100).optional(),
+  maxFixAttempts: z.number().optional(),
+});
+const version = z.string().max(100);
+const AddSchema = z.strictObject({ version, repo: RepoBody });
+const UpdateSchema = z.strictObject({ version, name: short, repo: RepoBody });
+const RemoveSchema = z.strictObject({ version, name: short });
 
 const StartSchema = z.strictObject({ url: z.string().min(1).max(2_000), dryRun: z.boolean().default(false) });
 const text = z.string().trim().min(1).max(20_000);
@@ -19,7 +31,7 @@ const MIME: Record<string, string> = {
 };
 const MAX_BODY = 1_000_000;
 
-export interface ServerOptions { jobs: JobManager; config: () => ConfigInfo; uiDir: string }
+export interface ServerOptions { jobs: JobManager; repos: RepoStore; uiDir: string }
 
 export function createWebServer(o: ServerOptions): Server {
   return createServer((req, res) => {
@@ -41,7 +53,20 @@ async function handle(o: ServerOptions, req: IncomingMessage, res: ServerRespons
   const route = `${req.method} ${path}`;
 
   if (route === "GET /api/config") {
-    try { return json(res, 200, o.config()); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    try { return json(res, 200, o.repos.info()); } catch (e) { throw new HttpError(400, (e as Error).message); }
+  }
+  // 設定を変える操作。setupとverifyは実行されるコマンドなので、guard()の検査をそのまま適用する
+  if (route === "POST /api/repos") {
+    const b = await body(req, AddSchema);
+    return json(res, 200, await o.repos.change(b.version, { type: "add", repo: b.repo }));
+  }
+  if (route === "POST /api/repos/update") {
+    const b = await body(req, UpdateSchema);
+    return json(res, 200, await o.repos.change(b.version, { type: "update", name: b.name, repo: b.repo }));
+  }
+  if (route === "POST /api/repos/remove") {
+    const b = await body(req, RemoveSchema);
+    return json(res, 200, await o.repos.change(b.version, { type: "remove", name: b.name }));
   }
   if (route === "GET /api/issues") {
     const abort = new AbortController();
