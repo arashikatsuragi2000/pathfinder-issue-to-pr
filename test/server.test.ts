@@ -181,6 +181,7 @@ test("編集しても、設定ファイルに明示した項目は既定値と�
   const a = gitRepo(s.root, "a", "me/a");
   const config = async () => (await (await fetch(`${s.base}/api/config`)).json()) as any;
   const text = () => readFileSync(s.file, "utf8");
+  mkdirSync(join(s.file, ".."), { recursive: true });
   writeFileSync(s.file, `repos:\n  - repo: me/a\n    path: ${a}\n    verify: npm test\n    baseBranch: main\n    protectedPaths: [".github/"]\n    maxFixAttempts: 4\n`);
 
   const info = await config();
